@@ -1,8 +1,6 @@
 node_modules/
 
 # Local working files, not published
-CLAUDE.md
-docs/
 vorlage/
 bench/
 ANLEITUNG.md
