@@ -358,3 +358,42 @@ test("the innermost data-entity or data-navigate element wins", async () => {
   click(env, card.querySelector("#n"));
   assert.strictEqual(navigated, true);
 });
+
+// Found with bench/index.html: a disappearing <div> must not be mistaken for
+// another <div> further down, or the SVG in between is recreated.
+test("keeps the SVG when a conditional div disappears and another div follows", async () => {
+  const env = setup();
+  const card = await mount(env);
+  const html = (warn) => `<style>.p{}</style>\n${warn ? `<div class="warn">hot</div>` : ""}\n<svg><path id="p0"/></svg>\n<div data-entity="sensor.a">1</div>`;
+  env.push(html(true));
+  const svg = card.querySelector("svg");
+  const info = card.querySelector("[data-entity]");
+  env.push(html(false));
+  assert.strictEqual(card.querySelector(".warn"), null);
+  assert.strictEqual(card.querySelector("svg"), svg);
+  assert.strictEqual(card.querySelector("[data-entity]"), info);
+  env.push(html(true));
+  assert.ok(card.querySelector(".warn"));
+  assert.strictEqual(card.querySelector("svg"), svg);
+  assert.strictEqual(card.querySelector("[data-entity]"), info);
+});
+
+test("keeps the SVG when a conditional div disappears and the SVG's class changes", async () => {
+  const env = setup();
+  const card = await mount(env);
+  env.push(`<div class="warn">hot</div><svg class="a"></svg><div>x</div>`);
+  const svg = card.querySelector("svg");
+  env.push(`<svg class="b"></svg><div>x</div>`);
+  assert.strictEqual(card.querySelector("svg"), svg);
+  assert.strictEqual(svg.getAttribute("class"), "b");
+});
+
+test("removes several elements in a row without recreating what follows", async () => {
+  const env = setup();
+  const card = await mount(env);
+  env.push(`<div class="x">1</div><p>2</p><svg></svg><div>3</div>`);
+  const svg = card.querySelector("svg");
+  env.push(`<svg></svg><div>3</div>`);
+  assert.strictEqual(card.querySelector("svg"), svg);
+  assert.strictEqual(card.querySelector("p"), null);
+});

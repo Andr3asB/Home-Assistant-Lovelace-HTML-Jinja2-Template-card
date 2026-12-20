@@ -271,7 +271,9 @@ class HtmlTemplateCard extends HTMLElement {
                 toChild = toChild.nextSibling;
                 continue;
             }
-            const later = fromChild && HtmlTemplateCard._findSame(fromChild.nextSibling, toChild);
+            // New text nodes are simply inserted; for elements, look further ahead.
+            const later = fromChild && toChild.nodeType === 1
+                && HtmlTemplateCard._findSame(fromChild.nextSibling, toChild);
             if (later && HtmlTemplateCard._hasId(toChild)) {
                 // Element with an id moved: reuse it.
                 HtmlTemplateCard._moveBefore(fromParent, later, fromChild);
@@ -279,7 +281,7 @@ class HtmlTemplateCard extends HTMLElement {
                 toChild = toChild.nextSibling;
                 continue;
             }
-            if (later && HtmlTemplateCard._isRemoved(fromChild, toChild)) {
+            if (later && HtmlTemplateCard._isRemoved(fromChild, later, toChild)) {
                 // e.g. a {% if %} block disappeared: drop it, keep what follows.
                 const next = fromChild.nextSibling;
                 fromParent.removeChild(fromChild);
@@ -296,10 +298,29 @@ class HtmlTemplateCard extends HTMLElement {
         }
     }
 
-    // True if `fromChild` has no counterpart among the remaining new nodes.
+    // `toChild` matches `later`, an old node further down. Decide between two
+    // explanations: `fromChild` was removed (old nodes from `later` on line up
+    // with the new ones from `toChild` on), or `toChild` was inserted (the old
+    // nodes from `fromChild` on line up with the new ones after `toChild`).
     // Text nodes are cheap to recreate, so they always count as removed.
-    static _isRemoved(fromChild, toChild) {
-        return fromChild.nodeType !== 1 || !HtmlTemplateCard._findSame(toChild.nextSibling, fromChild);
+    static _isRemoved(fromChild, later, toChild) {
+        if (fromChild.nodeType !== 1) return true;
+        const removedScore = HtmlTemplateCard._alignScore(later, toChild);
+        const insertedScore = HtmlTemplateCard._alignScore(fromChild, toChild.nextElementSibling);
+        return removedScore > insertedScore;
+    }
+
+    // How well two runs of elements line up, looking at up to three pairs.
+    static _alignScore(a, b) {
+        let score = 0;
+        for (let i = 0; i < 3 && a && b; i++) {
+            if (HtmlTemplateCard._sameNode(a, b)) {
+                score += a.getAttribute("class") === b.getAttribute("class") ? 2 : 1;
+            }
+            a = a.nextElementSibling;
+            b = b.nextElementSibling;
+        }
+        return score;
     }
 
     static _findSame(start, target) {
