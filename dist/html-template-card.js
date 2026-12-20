@@ -5,12 +5,12 @@
 // - the subscription is closed when the card leaves the page and reopened when it returns
 // - the DOM is patched in place (morph) instead of replaced, so CSS animations keep running
 // - elements with data-entity="<entity_id>" open the more-info dialog on click
+// - elements with data-navigate="/path" switch to another dashboard view on click
 // - a failing template shows an error message instead of an empty card
+// - template variables `user` (name of the logged-in user) and `config` (the card config)
+// - full width in sections views, listed in the "Add card" dialog
 
 const HTC_VERSION = "1.1.0";
-
-// Config keys that change what is rendered; a change opens a new subscription.
-const HTC_RENDER_KEYS = ["content", "ignore_line_breaks", "do_not_parse", "title", "picture_elements_mode"];
 
 class HtmlTemplateCard extends HTMLElement {
     constructor() {
@@ -23,10 +23,18 @@ class HtmlTemplateCard extends HTMLElement {
         this._generation = 0;      // bumped on every stop, so late results of old subscriptions are ignored
         this._unsub = null;
         this._lastHtml = null;
+        this._userName = null;     // user name the current subscription was opened with
         this._onClick = this._onClick.bind(this);
     }
 
     // --- Lovelace API ---------------------------------------------------------
+
+    static getStubConfig() {
+        return {
+            ignore_line_breaks: true,
+            content: "Hello <b>{{ user }}</b>, the sun is {{ states('sun.sun') }}.",
+        };
+    }
 
     setConfig(config) {
         if (!config || !config.content) {
@@ -34,9 +42,10 @@ class HtmlTemplateCard extends HTMLElement {
         }
         const old = this._config;
         this._config = config;
+        // Every key counts, because the template sees the whole config as `config`.
         // `always_update` and `entities` are accepted but unused: the server-side
         // subscription tracks every entity the template uses by itself.
-        if (old && HTC_RENDER_KEYS.every((key) => old[key] === config[key])) return;
+        if (old && JSON.stringify(old) === JSON.stringify(config)) return;
 
         this._stopRendering();
         if (!old || !!old.picture_elements_mode !== !!config.picture_elements_mode) {
@@ -47,6 +56,10 @@ class HtmlTemplateCard extends HTMLElement {
 
     set hass(hass) {
         this._hass = hass;
+        // HA loads the user after the first hass object; `user` must then be updated.
+        if (this._active && !this._config.do_not_parse && this._userName !== HtmlTemplateCard._userName(hass)) {
+            this._stopRendering();
+        }
         // No-op while a subscription exists; it only starts one if hass was missing before.
         this._startRendering();
     }
@@ -72,6 +85,12 @@ class HtmlTemplateCard extends HTMLElement {
         return 1;
     }
 
+    // Sections view: full width by default, height follows the content.
+    // Can be overridden per card with `grid_options` in the YAML.
+    getGridOptions() {
+        return { columns: "full", rows: "auto" };
+    }
+
     // --- Subscription ---------------------------------------------------------
 
     _startRendering() {
@@ -84,13 +103,18 @@ class HtmlTemplateCard extends HTMLElement {
         if (!this._hass || !this._hass.connection) return;
 
         this._active = true;
+        this._userName = HtmlTemplateCard._userName(this._hass);
         const generation = ++this._generation;
         const isCurrent = () => generation === this._generation;
         let subscription;
         try {
             subscription = this._hass.connection.subscribeMessage(
                 (msg) => { if (isCurrent()) this._onMessage(msg); },
-                { type: "render_template", template: this._content() }
+                {
+                    type: "render_template",
+                    template: this._content(),
+                    variables: { user: this._userName, config: this._config },
+                }
             );
         } catch (err) {
             subscription = Promise.reject(err);
@@ -184,21 +208,52 @@ class HtmlTemplateCard extends HTMLElement {
 
     // --- Clicks ---------------------------------------------------------------
 
+    // The innermost element with data-entity or data-navigate wins;
+    // on the same element data-entity wins.
     _onClick(ev) {
+        const el = this._actionElement(ev);
+        if (!el) return;
+        const entityId = el.getAttribute("data-entity");
+        if (entityId) {
+            ev.stopPropagation();
+            HtmlTemplateCard._fireEvent(this, "hass-more-info", { entityId });
+            return;
+        }
+        const target = el.getAttribute("data-navigate");
+        // Only paths inside HA ("/lovelace/heating"), no external URLs.
+        if (target && target.startsWith("/") && !target.startsWith("//")) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            HtmlTemplateCard._navigate(target);
+        }
+    }
+
+    _actionElement(ev) {
         const path = ev.composedPath ? ev.composedPath() : [ev.target];
         for (const el of path) {
-            if (el === this._rootElement) return;
-            if (el && el.nodeType === 1 && el.hasAttribute("data-entity")) {
-                const entityId = el.getAttribute("data-entity");
-                if (!entityId) return;
-                ev.stopPropagation();
-                // Same shape as HA's fireEvent(): plain Event with a detail property.
-                const event = new Event("hass-more-info", { bubbles: true, composed: true });
-                event.detail = { entityId };
-                this.dispatchEvent(event);
-                return;
+            if (el === this._rootElement) return null;
+            if (el && el.nodeType === 1 && (el.hasAttribute("data-entity") || el.hasAttribute("data-navigate"))) {
+                return el;
             }
         }
+        return null;
+    }
+
+    // Same shape as HA's fireEvent(): plain Event with a detail property.
+    static _fireEvent(node, type, detail) {
+        const event = new Event(type, { bubbles: true, composed: true });
+        event.detail = detail;
+        node.dispatchEvent(event);
+    }
+
+    // Same as HA's navigate(): push the new URL, then tell the frontend router.
+    static _navigate(path) {
+        window.history.pushState(null, "", path);
+        HtmlTemplateCard._fireEvent(window, "location-changed", { replace: false });
+    }
+
+    static _userName(hass) {
+        return (hass && hass.user && hass.user.name) || "";
     }
 
     // --- DOM morphing ---------------------------------------------------------
@@ -308,6 +363,18 @@ class HtmlTemplateCard extends HTMLElement {
 
 if (!customElements.get("html-template-card")) {
     customElements.define("html-template-card", HtmlTemplateCard);
+}
+
+// Listing in the "Add card" dialog.
+window.customCards = window.customCards || [];
+if (!window.customCards.some((card) => card.type === "html-template-card")) {
+    window.customCards.push({
+        type: "html-template-card",
+        name: "HTML Jinja2 Template card (morph)",
+        description: "Renders a Jinja2 template as HTML; keeps CSS animations running while values update.",
+        preview: true,
+        documentationURL: "https://github.com/Andr3asB/Home-Assistant-Lovelace-HTML-Jinja2-Template-card",
+    });
 }
 
 console.info(

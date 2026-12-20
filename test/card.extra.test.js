@@ -12,7 +12,10 @@ const code = fs.readFileSync(CARD, "utf8");
 // Fake HA connection. With `manual: true` subscriptions stay pending until
 // resolve()/reject() is called, to test races.
 function setup({ manual = false } = {}) {
-  const dom = new JSDOM("<!DOCTYPE html><body></body>", { runScripts: "outside-only" });
+  const dom = new JSDOM("<!DOCTYPE html><body></body>", {
+    runScripts: "outside-only",
+    url: "http://homeassistant.local:8123/lovelace/0",
+  });
   const w = dom.window;
   const logs = [];
   w.console.info = (...args) => logs.push(args.join(" "));
@@ -49,10 +52,10 @@ function setup({ manual = false } = {}) {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-async function mount(env, config = { content: "x", ignore_line_breaks: true }) {
+async function mount(env, config = { content: "x", ignore_line_breaks: true }, user = { name: "Andi" }) {
   const card = env.w.document.createElement("html-template-card");
   card.setConfig(config);
-  card.hass = { connection: env.connection, states: {} };
+  card.hass = { connection: env.connection, states: {}, user };
   env.w.document.body.appendChild(card);
   await tick();
   return card;
@@ -72,7 +75,7 @@ test("does not retry a failing template on every hass update", async () => {
   const env = setup();
   env.rejectWith = { code: "template_error", message: "boom" };
   const card = await mount(env);
-  for (let i = 0; i < 20; i++) card.hass = { connection: env.connection, states: {} };
+  for (let i = 0; i < 20; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Andi" } };
   await tick();
   assert.strictEqual(env.subs.length, 1);
   assert.match(card.textContent, /boom/);
@@ -210,7 +213,7 @@ test("do_not_parse renders the content without a subscription", async () => {
 test("accepts always_update and entities without extra subscriptions", async () => {
   const env = setup();
   const card = await mount(env, { content: "x", always_update: true, entities: ["sensor.a"] });
-  for (let i = 0; i < 10; i++) card.hass = { connection: env.connection, states: { i } };
+  for (let i = 0; i < 10; i++) card.hass = { connection: env.connection, states: { i }, user: { name: "Andi" } };
   await tick();
   assert.strictEqual(env.subs.length, 1);
 });
@@ -261,4 +264,97 @@ test("ignores clicks outside a data-entity element", async () => {
   card.addEventListener("hass-more-info", () => { fired = true; });
   card.querySelector("#plain").dispatchEvent(new env.w.MouseEvent("click", { bubbles: true, composed: true }));
   assert.strictEqual(fired, false);
+});
+
+// --- B2: sections view and card picker ---------------------------------------
+
+test("takes the full width in sections views", async () => {
+  const env = setup();
+  const card = await mount(env);
+  assert.deepStrictEqual({ ...card.getGridOptions() }, { columns: "full", rows: "auto" });
+});
+
+test("registers itself for the 'Add card' dialog with a valid stub config", async () => {
+  const env = setup();
+  const entries = env.w.customCards.filter((c) => c.type === "html-template-card");
+  assert.strictEqual(entries.length, 1);
+  assert.match(entries[0].name, /HTML Jinja2 Template card/);
+  const Card = env.w.customElements.get("html-template-card");
+  const stub = Card.getStubConfig();
+  const card = await mount(env, stub);
+  assert.strictEqual(env.subs[0].msg.template, stub.content);
+  assert.ok(card);
+});
+
+// --- B5: template variables -------------------------------------------------
+
+test("passes user name and card config as template variables", async () => {
+  const env = setup();
+  const config = { content: "{{ user }} {{ config.room }}", ignore_line_breaks: true, room: "Bad" };
+  await mount(env, config);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.subs[0].msg.variables)), { user: "Andi", config });
+});
+
+test("resubscribes once when the user is loaded after the first hass object", async () => {
+  const env = setup();
+  const card = await mount(env, undefined, null);
+  assert.strictEqual(env.subs[0].msg.variables.user, "");
+  for (let i = 0; i < 5; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Andi" } };
+  await tick();
+  assert.strictEqual(env.subs.length, 2);
+  assert.strictEqual(env.active().length, 1);
+  assert.strictEqual(env.active()[0].msg.variables.user, "Andi");
+});
+
+test("resubscribes when a config key outside the template changes", async () => {
+  const env = setup();
+  const card = await mount(env, { content: "{{ config.room }}", ignore_line_breaks: true, room: "Bad" });
+  card.setConfig({ content: "{{ config.room }}", ignore_line_breaks: true, room: "Flur" });
+  await tick();
+  assert.strictEqual(env.active().length, 1);
+  assert.strictEqual(env.active()[0].msg.variables.config.room, "Flur");
+});
+
+// --- B3: data-navigate --------------------------------------------------------
+
+function click(env, el) {
+  el.dispatchEvent(new env.w.MouseEvent("click", { bubbles: true, composed: true, cancelable: true }));
+}
+
+test("data-navigate switches the view and notifies the HA router", async () => {
+  const env = setup();
+  const card = await mount(env);
+  env.push(`<div data-navigate="/lovelace/heating"><span id="go">Heating</span></div>`);
+  let detail = null;
+  env.w.addEventListener("location-changed", (e) => { detail = e.detail; });
+  click(env, card.querySelector("#go"));
+  assert.strictEqual(env.w.location.pathname, "/lovelace/heating");
+  assert.deepStrictEqual({ ...detail }, { replace: false });
+});
+
+test("data-navigate ignores external URLs", async () => {
+  const env = setup();
+  const card = await mount(env);
+  env.push(`<a id="a" data-navigate="https://example.com/x">x</a><a id="b" data-navigate="//example.com/x">y</a>`);
+  let fired = false;
+  env.w.addEventListener("location-changed", () => { fired = true; });
+  click(env, card.querySelector("#a"));
+  click(env, card.querySelector("#b"));
+  assert.strictEqual(fired, false);
+  assert.strictEqual(env.w.location.pathname, "/lovelace/0");
+});
+
+test("the innermost data-entity or data-navigate element wins", async () => {
+  const env = setup();
+  const card = await mount(env);
+  env.push(`<div data-navigate="/lovelace/heating"><span id="t" data-entity="sensor.t">20</span><span id="n">go</span></div>`);
+  let entityId = null;
+  let navigated = false;
+  card.addEventListener("hass-more-info", (e) => { entityId = e.detail.entityId; });
+  env.w.addEventListener("location-changed", () => { navigated = true; });
+  click(env, card.querySelector("#t"));
+  assert.strictEqual(entityId, "sensor.t");
+  assert.strictEqual(navigated, false);
+  click(env, card.querySelector("#n"));
+  assert.strictEqual(navigated, true);
 });
