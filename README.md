@@ -1,12 +1,7 @@
 # Lovelace HTML Jinja2 Template card (morph)
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-[![Community Forum](https://img.shields.io/badge/community-forum-brightgreen.svg?style=popout)](https://community.home-assistant.io/t/html-jinja2-template-card/134550)<!-- piotrmachowski_support_badges_start -->
-[![Ko-Fi][ko_fi_shield]][ko_fi]
-[![buycoffee.to][buycoffee_to_shield]][buycoffee_to]
-[![PayPal.Me][paypal_me_shield]][paypal_me]
-[![Revolut.Me][revolut_me_shield]][revolut_me]
-<!-- piotrmachowski_support_badges_end -->
+[![Community Forum (original card)](https://img.shields.io/badge/community-forum%20(original)-brightgreen.svg?style=popout)](https://community.home-assistant.io/t/html-jinja2-template-card/134550)
 
 ## Fork changes
 
@@ -25,6 +20,8 @@ What is different in 1.1.0:
 * `always_update` and `entities` are still accepted but have no effect any more: they are no longer needed, because the server-side subscription follows every entity used in the template.
 
 As in the original, `<script>` tags in the template are not executed.
+
+The ideas for the `user`/`config` template variables and the *Add card* entry come from the forks by [pacso](https://github.com/pacso/Home-Assistant-Lovelace-HTML-Jinja2-Template-card) and [trooperthorn](https://github.com/trooperthorn/ha_card_HTML-Jinja2-Template); the code here is written from scratch.
 
 ### Example: animated pipe with more-info
 
@@ -122,9 +119,9 @@ views:
 
 <!-- piotrmachowski_support_links_start -->
 
-## Support
+## Support the original author
 
-If you want to support my work with a donation you can use one of the following platforms:
+This fork is based on the work of Piotr Machowski. If you want to support him with a donation, you can use one of the following platforms:
 
 <table>
   <tr>
