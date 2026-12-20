@@ -359,7 +359,7 @@ test("the innermost data-entity or data-navigate element wins", async () => {
   assert.strictEqual(navigated, true);
 });
 
-// Found with bench/index.html: a disappearing <div> must not be mistaken for
+// Found with a browser stress test: a disappearing <div> must not be mistaken for
 // another <div> further down, or the SVG in between is recreated.
 test("keeps the SVG when a conditional div disappears and another div follows", async () => {
   const env = setup();
