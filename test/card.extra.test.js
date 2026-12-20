@@ -52,7 +52,7 @@ function setup({ manual = false } = {}) {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-async function mount(env, config = { content: "x", ignore_line_breaks: true }, user = { name: "Andi" }) {
+async function mount(env, config = { content: "x", ignore_line_breaks: true }, user = { name: "Test User" }) {
   const card = env.w.document.createElement("html-template-card");
   card.setConfig(config);
   card.hass = { connection: env.connection, states: {}, user };
@@ -75,7 +75,7 @@ test("does not retry a failing template on every hass update", async () => {
   const env = setup();
   env.rejectWith = { code: "template_error", message: "boom" };
   const card = await mount(env);
-  for (let i = 0; i < 20; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Andi" } };
+  for (let i = 0; i < 20; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Test User" } };
   await tick();
   assert.strictEqual(env.subs.length, 1);
   assert.match(card.textContent, /boom/);
@@ -213,7 +213,7 @@ test("do_not_parse renders the content without a subscription", async () => {
 test("accepts always_update and entities without extra subscriptions", async () => {
   const env = setup();
   const card = await mount(env, { content: "x", always_update: true, entities: ["sensor.a"] });
-  for (let i = 0; i < 10; i++) card.hass = { connection: env.connection, states: { i }, user: { name: "Andi" } };
+  for (let i = 0; i < 10; i++) card.hass = { connection: env.connection, states: { i }, user: { name: "Test User" } };
   await tick();
   assert.strictEqual(env.subs.length, 1);
 });
@@ -292,18 +292,18 @@ test("passes user name and card config as template variables", async () => {
   const env = setup();
   const config = { content: "{{ user }} {{ config.room }}", ignore_line_breaks: true, room: "Bad" };
   await mount(env, config);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.subs[0].msg.variables)), { user: "Andi", config });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(env.subs[0].msg.variables)), { user: "Test User", config });
 });
 
 test("resubscribes once when the user is loaded after the first hass object", async () => {
   const env = setup();
   const card = await mount(env, undefined, null);
   assert.strictEqual(env.subs[0].msg.variables.user, "");
-  for (let i = 0; i < 5; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Andi" } };
+  for (let i = 0; i < 5; i++) card.hass = { connection: env.connection, states: {}, user: { name: "Test User" } };
   await tick();
   assert.strictEqual(env.subs.length, 2);
   assert.strictEqual(env.active().length, 1);
-  assert.strictEqual(env.active()[0].msg.variables.user, "Andi");
+  assert.strictEqual(env.active()[0].msg.variables.user, "Test User");
 });
 
 test("resubscribes when a config key outside the template changes", async () => {
