@@ -1,0 +1,15 @@
+{
+  "name": "html-template-card-morph",
+  "private": true,
+  "description": "Fork of PiotrMachowski's HTML Jinja2 Template card with a single subscription and DOM morphing",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
