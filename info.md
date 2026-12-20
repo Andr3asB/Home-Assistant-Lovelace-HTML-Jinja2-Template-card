@@ -1,5 +1,13 @@
 This card displays provided Jinja2 template as an HTML content of a card. It uses exactly the same engine as Home Assistant in *Developer tools*.
 
+**Fork** of [PiotrMachowski's card](https://github.com/PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card), built for large animated live diagrams:
+* one `render_template` subscription per card (the original leaked one per state change),
+* the DOM is patched in place, so CSS animations keep running,
+* `data-entity="<entity_id>"` opens the more-info dialog on click,
+* template errors are shown in the card.
+
+It is a drop-in replacement (same element name and options). Remove the original card first.
+
 ## Configuration options
 
 | Key | Type | Required | Default | Description |
@@ -8,9 +16,9 @@ This card displays provided Jinja2 template as an HTML content of a card. It use
 | `content` | `string` | `true` | - | Content of a card |
 | `ignore_line_breaks` | `boolean` | `false` | `false` | Disables changing line breaks to `</br>` tags |
 | `do_not_parse` | `boolean` | `false` | `false` | Disables template parsing |
-| `always_update` | `boolean` | `false` | `false` | Enables refreshing the card with every change of entity |
+| `always_update` | `boolean` | `false` | `false` | Accepted for compatibility, no effect |
 | `picture_elements_mode` | `boolean` | `false` | `false` | Enables picture-elements mode |
-| `entities` | `list` | `false` | `[]` | List of additional entities whose updates should trigger refresh of the card |
+| `entities` | `list` | `false` | `[]` | Accepted for compatibility, no effect |
 
 ### Templates
 
@@ -41,7 +49,7 @@ views:
 ## Hints
 * To use mdi icon follow example: `<ha-icon icon="mdi:weather-sunny"></ha-icon>`.
 * If content does not contain any template use flag `do_not_parse: true` to increase performance.
-* If content does not contain entity id (e.g. because of loop) you have to provide it manually in `entities` to enable refresh of the card when it will be updated.
-* If you want to enable refreshing for every change in HA use flag `always_update: true`. **WARNING:** this may cause heavy load of browser/HA. Best to use with flag `do_not_parse: true`.
+* `entities` and `always_update` are not needed any more: Home Assistant refreshes the card whenever an entity used in the template changes.
+* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click.
 * To check if your content is correct without changing configuration use *Developer tools*.
 * To use this card as an element of picture-elements card use `picture_elements_mode` parameter.
