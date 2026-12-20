@@ -1,12 +1,53 @@
-# Lovelace HTML Jinja2 Template card
+# Lovelace HTML Jinja2 Template card (morph)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Default-orange.svg)](https://github.com/custom-components/hacs)
-[![Community Forum](https://img.shields.io/badge/community-forum-brightgreen.svg?style=popout)](https://community.home-assistant.io/t/html-jinja2-template-card/134550)<!-- piotrmachowski_support_badges_start -->
-[![Ko-Fi][ko_fi_shield]][ko_fi]
-[![buycoffee.to][buycoffee_to_shield]][buycoffee_to]
-[![PayPal.Me][paypal_me_shield]][paypal_me]
-[![Revolut.Me][revolut_me_shield]][revolut_me]
-<!-- piotrmachowski_support_badges_end -->
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Community Forum (original card)](https://img.shields.io/badge/community-forum%20(original)-brightgreen.svg?style=popout)](https://community.home-assistant.io/t/html-jinja2-template-card/134550)
+
+## Fork changes
+
+This is a fork of [PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card](https://github.com/PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card) (MIT), made for large, animated live diagrams (heating, ventilation) where many entities change every second. It is a drop-in replacement: the element name stays `custom:html-template-card` and every configuration option of the original keeps working.
+
+What is different in 1.1.0:
+
+* **One subscription per card.** The original opened a new `render_template` subscription on every relevant state change and never closed the old ones, so the load grew until the dashboard hung. This fork keeps exactly one subscription per card, closes it when the card leaves the page and opens it again when the card comes back. Home Assistant tracks the entities used in the template on the server side.
+* **DOM morphing instead of replacing.** New HTML is compared with the existing DOM; only changed text and attributes are written, missing nodes are added, and surplus nodes are removed. Unchanged elements stay in place, so CSS animations and transitions keep running. Elements with an `id` are recognised even when they move. Identical HTML does not touch the DOM at all.
+* **More-info on click.** A click on an element with `data-entity="<entity_id>"` (or on any of its children) opens the more-info dialog of that entity, just like the standard cards.
+* **Navigation on click.** A click on an element with `data-navigate="/lovelace/heating"` switches to that dashboard view. Only paths inside Home Assistant (starting with `/`) are accepted. The innermost element with `data-entity` or `data-navigate` wins; on the same element `data-entity` wins.
+* **Template variables.** `{{ user }}` is the name of the logged-in user, `{{ config }}` is the card configuration, so you can pass your own keys (e.g. `room: Bath` → `{{ config.room }}`).
+* **Sections view and card picker.** The card takes the full width in sections views by default (override with `grid_options`) and appears in the *Add card* dialog.
+* **Error message.** If the template cannot be rendered (e.g. a syntax error), the card shows the error in `var(--error-color)` instead of staying empty.
+* **Version banner** in the browser console.
+* `always_update` and `entities` are still accepted but have no effect any more: they are no longer needed, because the server-side subscription follows every entity used in the template.
+
+As in the original, `<script>` tags in the template are not executed.
+
+The ideas for the `user`/`config` template variables and the *Add card* entry come from the forks by [pacso](https://github.com/pacso/Home-Assistant-Lovelace-HTML-Jinja2-Template-card) and [trooperthorn](https://github.com/trooperthorn/ha_card_HTML-Jinja2-Template); the code here is written from scratch.
+
+### Example: animated pipe with more-info
+
+Give elements that should keep animating a stable structure (or an `id`) and only change classes, attributes or text from the template:
+
+```yaml
+type: custom:html-template-card
+ignore_line_breaks: true
+content: |
+  <style>
+    .pipe { stroke: #888; stroke-width: 6; fill: none; stroke-dasharray: 12 8; }
+    .pipe.on { stroke: #e53935; animation: flow 1s linear infinite; }
+    @keyframes flow { to { stroke-dashoffset: -20; } }
+    [data-entity] { cursor: pointer; }
+  </style>
+  <svg viewBox="0 0 200 60" width="100%">
+    <path id="supply" class="pipe {{ 'on' if is_state('binary_sensor.heat_pump_running', 'on') }}" d="M10 30 H190"/>
+  </svg>
+  <div data-entity="sensor.supply_temperature">
+    Supply: <b>{{ states('sensor.supply_temperature') }} °C</b>
+  </div>
+```
+
+The pipe keeps flowing while the temperature updates, and a click on the temperature opens its history.
+
+## About the card
 
 This card displays provided Jinja2 template as an HTML content of a card. It uses exactly the same engine as Home Assistant in *Developer tools*.
 
@@ -18,9 +59,9 @@ This card displays provided Jinja2 template as an HTML content of a card. It use
 | `content` | `string` | `true` | - | Content of a card |
 | `ignore_line_breaks` | `boolean` | `false` | `false` | Disables changing line breaks to `</br>` tags |
 | `do_not_parse` | `boolean` | `false` | `false` | Disables template parsing |
-| `always_update` | `boolean` | `false` | `false` | Enables refreshing the card with every change of entity |
+| `always_update` | `boolean` | `false` | `false` | Accepted for compatibility, no effect (see *Fork changes*) |
 | `picture_elements_mode` | `boolean` | `false` | `false` | Enables picture-elements mode |
-| `entities` | `list` | `false` | `[]` | List of additional entities whose updates should trigger refresh of the card |
+| `entities` | `list` | `false` | `[]` | Accepted for compatibility, no effect (see *Fork changes*) |
 
 ### Templates
 
@@ -48,34 +89,39 @@ views:
         <center><img src="https://vignette.wikia.nocookie.net/starwars/images/f/fa/Modal_Nodes_02.jpg" width="{{ states('input_number.system_volume') }}%"/></center>
 ```
 
+## Installation via HACS (custom repository)
+1. In HACS open the menu (⋮) → *Custom repositories*.
+2. Add `https://github.com/Andr3asB/Home-Assistant-Lovelace-HTML-Jinja2-Template-card` with type *Dashboard*.
+3. Install *HTML Jinja2 Template card (morph)*. If the original card is installed, remove it first: both use the element name `html-template-card`.
+
 ## Manual Installation
-1. Download [*html-template-card.js*](https://github.com/PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card/raw/master/dist/html-template-card.js) to `/www/custom_lovelace/html_template_card` directory:
+1. Download [*html-template-card.js*](https://github.com/Andr3asB/Home-Assistant-Lovelace-HTML-Jinja2-Template-card/raw/master/dist/html-template-card.js) to `/www/custom_lovelace/html_template_card` directory:
     ```bash
     mkdir -p www/custom_lovelace/html_template_card
     cd www/custom_lovelace/html_template_card/
-    wget https://github.com/PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card/raw/master/dist/html-template-card.js
+    wget https://github.com/Andr3asB/Home-Assistant-Lovelace-HTML-Jinja2-Template-card/raw/master/dist/html-template-card.js
     ```
 2. Add card to resources in `ui-lovelace.yaml` or in raw editor if you are using frontend UI editor:
     ```yaml
     resources:
       - url: /local/custom_lovelace/html_template_card/html-template-card.js
-        type: js
+        type: module
     ```
 
 ## Hints
 * To use mdi icon follow example: `<ha-icon icon="mdi:weather-sunny"></ha-icon>`.
 * If content does not contain any template use flag `do_not_parse: true` to increase performance.
-* If content does not contain entity id (e.g. because of loop) you have to provide it manually in `entities` to enable refresh of the card when it will be updated.
-* If you want to enable refreshing for every change in HA use flag `always_update: true`. **WARNING:** this may cause heavy load of browser/HA. Best to use with flag `do_not_parse: true`.
+* `entities` and `always_update` are not needed any more: Home Assistant refreshes the card whenever an entity used in the template changes, including entities reached through loops.
+* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click, or `data-navigate="/lovelace/<view>"` to switch views.
 * To check if your content is correct without changing configuration use *Developer tools*.
 * To use this card as an element of picture-elements card use `picture_elements_mode` parameter.
 
 
 <!-- piotrmachowski_support_links_start -->
 
-## Support
+## Support the original author
 
-If you want to support my work with a donation you can use one of the following platforms:
+This fork is based on the work of Piotr Machowski. If you want to support him with a donation, you can use one of the following platforms:
 
 <table>
   <tr>
