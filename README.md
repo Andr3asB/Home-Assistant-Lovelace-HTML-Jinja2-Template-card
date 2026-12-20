@@ -17,6 +17,9 @@ What is different in 1.1.0:
 * **One subscription per card.** The original opened a new `render_template` subscription on every relevant state change and never closed the old ones, so the load grew until the dashboard hung. This fork keeps exactly one subscription per card, closes it when the card leaves the page and opens it again when the card comes back. Home Assistant tracks the entities used in the template on the server side.
 * **DOM morphing instead of replacing.** New HTML is compared with the existing DOM; only changed text and attributes are written, missing nodes are added, and surplus nodes are removed. Unchanged elements stay in place, so CSS animations and transitions keep running. Elements with an `id` are recognised even when they move. Identical HTML does not touch the DOM at all.
 * **More-info on click.** A click on an element with `data-entity="<entity_id>"` (or on any of its children) opens the more-info dialog of that entity, just like the standard cards.
+* **Navigation on click.** A click on an element with `data-navigate="/lovelace/heating"` switches to that dashboard view. Only paths inside Home Assistant (starting with `/`) are accepted. The innermost element with `data-entity` or `data-navigate` wins; on the same element `data-entity` wins.
+* **Template variables.** `{{ user }}` is the name of the logged-in user, `{{ config }}` is the card configuration, so you can pass your own keys (e.g. `room: Bath` → `{{ config.room }}`).
+* **Sections view and card picker.** The card takes the full width in sections views by default (override with `grid_options`) and appears in the *Add card* dialog.
 * **Error message.** If the template cannot be rendered (e.g. a syntax error), the card shows the error in `var(--error-color)` instead of staying empty.
 * **Version banner** in the browser console.
 * `always_update` and `entities` are still accepted but have no effect any more: they are no longer needed, because the server-side subscription follows every entity used in the template.
@@ -105,14 +108,14 @@ views:
     ```yaml
     resources:
       - url: /local/custom_lovelace/html_template_card/html-template-card.js
-        type: js
+        type: module
     ```
 
 ## Hints
 * To use mdi icon follow example: `<ha-icon icon="mdi:weather-sunny"></ha-icon>`.
 * If content does not contain any template use flag `do_not_parse: true` to increase performance.
 * `entities` and `always_update` are not needed any more: Home Assistant refreshes the card whenever an entity used in the template changes, including entities reached through loops.
-* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click.
+* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click, or `data-navigate="/lovelace/<view>"` to switch views.
 * To check if your content is correct without changing configuration use *Developer tools*.
 * To use this card as an element of picture-elements card use `picture_elements_mode` parameter.
 

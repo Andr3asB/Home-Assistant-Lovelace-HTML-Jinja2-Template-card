@@ -3,7 +3,9 @@ This card displays provided Jinja2 template as an HTML content of a card. It use
 **Fork** of [PiotrMachowski's card](https://github.com/PiotrMachowski/Home-Assistant-Lovelace-HTML-Jinja2-Template-card), built for large animated live diagrams:
 * one `render_template` subscription per card (the original leaked one per state change),
 * the DOM is patched in place, so CSS animations keep running,
-* `data-entity="<entity_id>"` opens the more-info dialog on click,
+* `data-entity="<entity_id>"` opens the more-info dialog on click, `data-navigate="/lovelace/<view>"` switches views,
+* template variables `user` (logged-in user) and `config` (card configuration),
+* full width in sections views, listed in the *Add card* dialog,
 * template errors are shown in the card.
 
 It is a drop-in replacement (same element name and options). Remove the original card first.
@@ -50,6 +52,6 @@ views:
 * To use mdi icon follow example: `<ha-icon icon="mdi:weather-sunny"></ha-icon>`.
 * If content does not contain any template use flag `do_not_parse: true` to increase performance.
 * `entities` and `always_update` are not needed any more: Home Assistant refreshes the card whenever an entity used in the template changes.
-* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click.
+* Add `data-entity="<entity_id>"` to an element to open the more-info dialog on click, or `data-navigate="/lovelace/<view>"` to switch views.
 * To check if your content is correct without changing configuration use *Developer tools*.
 * To use this card as an element of picture-elements card use `picture_elements_mode` parameter.
